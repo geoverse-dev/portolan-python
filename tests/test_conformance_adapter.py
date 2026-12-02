@@ -76,6 +76,34 @@ def test_adapter_delegates_write_planning_to_sdk() -> None:
     ]
 
 
+def test_adapter_negotiates_write_profile_v1_2() -> None:
+    response = _invoke(
+        {
+            "protocol_version": "1",
+            "profile_version": "1.2",
+            "operation": "plan_write",
+            "input": {
+                "spec_version": "0.3.0",
+                "documents": [
+                    {
+                        "key": "catalog.json",
+                        "document": {
+                            "type": "Catalog",
+                            "stac_version": "1.1.0",
+                            "id": "demo",
+                            "title": "Demo",
+                            "description": "Demo catalog.",
+                        },
+                    }
+                ],
+            },
+        }
+    )
+
+    assert response["status"] == "ok"
+    assert response["result"]["profile_version"] == "1.2"
+
+
 def test_adapter_distinguishes_direct_and_recursive_items(tmp_path: Path) -> None:
     collection = tmp_path / "collection.json"
     year = tmp_path / "years" / "2025" / "catalog.json"

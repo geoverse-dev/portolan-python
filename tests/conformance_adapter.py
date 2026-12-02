@@ -142,6 +142,9 @@ def _request(value: object) -> JsonObject:
     if operation not in OPERATIONS:
         raise ValueError("UNSUPPORTED_OPERATION")
     if operation in {"plan_write", "edit_plan", "roundtrip"}:
+        profile_version = value.get("profile_version", "1.1")
+        if profile_version not in {"1.1", "1.2"}:
+            raise ValueError("INVALID_REQUEST")
         input_value = value.get("input")
         if not isinstance(input_value, dict) or "uri" in value:
             raise ValueError("INVALID_REQUEST")
@@ -161,9 +164,9 @@ def _request(value: object) -> JsonObject:
             graph, prior_managed_keys=tuple(prior), key_prefix=prefix
         )
         if operation == "roundtrip":
-            return _roundtrip(plan)
+            return _roundtrip(plan, profile_version)
         return {
-            "profile_version": "1.1",
+            "profile_version": profile_version,
             "spec_version": plan.spec_version,
             "operations": [
                 _plan_operation(operation)
@@ -251,7 +254,7 @@ def _plan_operation(operation: Any) -> JsonObject:
     return result
 
 
-def _roundtrip(plan: Any) -> JsonObject:
+def _roundtrip(plan: Any, profile_version: str) -> JsonObject:
     operations = plan.operations
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
@@ -275,7 +278,10 @@ def _roundtrip(plan: Any) -> JsonObject:
                 continue
             document = open_document(root / key)
             documents.append({"key": key, "document": document.data})
-    result: JsonObject = {"profile_version": "1.1", "documents": documents}
+    result: JsonObject = {
+        "profile_version": profile_version,
+        "documents": documents,
+    }
     if documentation:
         result["documentation"] = documentation
     return result
