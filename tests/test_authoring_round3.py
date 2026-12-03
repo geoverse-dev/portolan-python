@@ -4,7 +4,14 @@ import json
 
 import pytest
 
-from portolan import AuthoringError, CatalogBuilder, CatalogEditor, CatalogGraph, WritePlanner
+from portolan import (
+    AuthoringError,
+    CatalogBuilder,
+    CatalogEditor,
+    CatalogGraph,
+    ManagedDocument,
+    WritePlanner,
+)
 
 
 def _root(extra: dict[str, object] | None = None) -> CatalogGraph:
@@ -101,3 +108,41 @@ def test_mixed_profile_version_is_rejected_explicitly() -> None:
         WritePlanner().plan(graph)
 
     assert raised.value.code == "UNSUPPORTED_SPEC_VERSION"
+
+
+def test_planner_rejects_disconnected_and_cyclic_graphs() -> None:
+    root = _root().documents[0]
+    orphan = ManagedDocument("orphan/catalog.json", {**root.document, "id": "orphan"})
+    with pytest.raises(AuthoringError) as disconnected:
+        WritePlanner().plan(CatalogGraph("0.3.0", (root, orphan)))
+    assert disconnected.value.code == "INVALID_REQUEST"
+
+    a = ManagedDocument(
+        "a/catalog.json", {**root.document, "id": "a"}, "b/catalog.json"
+    )
+    b = ManagedDocument(
+        "b/catalog.json", {**root.document, "id": "b"}, "a/catalog.json"
+    )
+    with pytest.raises(AuthoringError) as cyclic:
+        WritePlanner().plan(CatalogGraph("0.3.0", (root, a, b)))
+    assert cyclic.value.code == "INVALID_REQUEST"
+
+
+def test_planner_replaces_structural_links_and_preserves_opaque_links() -> None:
+    graph = _root(
+        {
+            "links": [
+                {"rel": "self", "href": "stale.json", "type": "text/plain"},
+                {"rel": "root", "href": "stale-root.json"},
+                {"rel": "alternate", "href": "https://example.test/catalog.json", "x": True},
+            ]
+        }
+    )
+
+    document = json.loads(WritePlanner().plan(graph).operations[0].content)
+
+    assert document["links"] == [
+        {"href": "https://example.test/catalog.json", "rel": "alternate", "x": True},
+        {"href": "catalog.json", "rel": "root", "type": "application/json"},
+        {"href": "catalog.json", "rel": "self", "type": "application/json"},
+    ]

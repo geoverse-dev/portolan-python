@@ -1,14 +1,15 @@
-.PHONY: help setup test coverage lint typecheck check check-conformance check-conformance-read check-conformance-resource-resolution check-conformance-compatibility check-conformance-write check-conformance-all build clean
+.PHONY: help setup test coverage lint typecheck check check-conformance check-conformance-read check-conformance-resource-resolution check-conformance-compatibility check-conformance-write check-conformance-traversal-resilience check-conformance-all build clean
 
 UV ?= uv
 ADAPTER_PYTHON ?= $(UV) run python
 CONFORMANCE_REPOSITORY ?= https://github.com/geoverse-dev/portolan-conformance.git
-CONFORMANCE_VERSION ?= v0.4.0
+CONFORMANCE_VERSION ?= v0.7.0
 CONFORMANCE ?= uvx --from 'git+$(CONFORMANCE_REPOSITORY)@$(CONFORMANCE_VERSION)' portolan-conformance
 CONFORMANCE_REPORT ?= read-profile-report.json
 CONFORMANCE_RESOURCE_REPORT ?= resource-resolution-profile-report.json
 CONFORMANCE_COMPATIBILITY_REPORT ?= compatibility-profile-report.json
 CONFORMANCE_WRITE_REPORT ?= write-profile-report.json
+CONFORMANCE_TRAVERSAL_REPORT ?= traversal-resilience-profile-report.json
 
 help:
 	@printf '%s\n' 'Targets: setup test coverage lint typecheck check check-conformance check-conformance-read check-conformance-write check-conformance-all build clean'
@@ -32,7 +33,7 @@ check: lint typecheck test
 
 check-conformance: check-conformance-all
 
-check-conformance-all: check-conformance-read check-conformance-resource-resolution check-conformance-compatibility check-conformance-write
+check-conformance-all: check-conformance-read check-conformance-resource-resolution check-conformance-compatibility check-conformance-write check-conformance-traversal-resilience
 
 check-conformance-read:
 	$(CONFORMANCE) run \
@@ -57,6 +58,12 @@ check-conformance-write:
 		--profile write \
 		--adapter '$(ADAPTER_PYTHON) $(CURDIR)/tests/conformance_adapter.py' \
 		--report '$(CONFORMANCE_WRITE_REPORT)'
+
+check-conformance-traversal-resilience:
+	$(CONFORMANCE) run \
+		--profile traversal-resilience \
+		--adapter '$(ADAPTER_PYTHON) $(CURDIR)/tests/conformance_adapter.py' \
+		--report '$(CONFORMANCE_TRAVERSAL_REPORT)'
 
 build:
 	$(UV) build

@@ -30,8 +30,10 @@ OPERATIONS = frozenset(
         "inspect",
         "children",
         "collections",
+        "collections_tolerant",
         "items",
         "items_recursive",
+        "items_recursive_tolerant",
         "assets",
         "links",
         "plan_write",
@@ -77,6 +79,10 @@ def _operate(operation: str, uri: str) -> JsonObject:
             return {"entries": []}
         entries = [_entry(collection) for collection in document.collections()]
         return {"entries": sorted(entries, key=lambda entry: (entry["id"], entry["uri"]))}
+    if operation == "collections_tolerant":
+        if not isinstance(document, Catalog):
+            return {"profile_version": "1", "entries": [], "diagnostics": [], "complete": True}
+        return _traversal_result(document.collections_tolerant())
     if operation == "items":
         return {"entries": _linked_entries(document, "item")}
     if operation == "items_recursive":
@@ -84,6 +90,10 @@ def _operate(operation: str, uri: str) -> JsonObject:
             return {"entries": []}
         entries = [_entry(open_document(link.href)) for link in document.item_links()]
         return {"entries": sorted(entries, key=lambda entry: (entry["id"], entry["uri"]))}
+    if operation == "items_recursive_tolerant":
+        if not isinstance(document, (Catalog, Collection)):
+            return {"profile_version": "1", "entries": [], "diagnostics": [], "complete": True}
+        return _traversal_result(document.items_recursive_tolerant())
     if operation == "assets":
         raw_assets = document.data.get("assets")
         entries = []
@@ -129,6 +139,24 @@ def _operate(operation: str, uri: str) -> JsonObject:
             )
         return {"entries": sorted(entries, key=lambda entry: (entry["rel"], entry["href"]))}
     raise ValueError("UNSUPPORTED_OPERATION")
+
+
+def _traversal_result(result: Any) -> JsonObject:
+    return {
+        "profile_version": "1",
+        "entries": [_entry(entry) for entry in result.entries],
+        "diagnostics": [
+            {
+                "code": diagnostic.code,
+                "reference": diagnostic.reference,
+                "parent_reference": diagnostic.parent_reference,
+                "operation": diagnostic.operation,
+                "message": diagnostic.message,
+            }
+            for diagnostic in result.diagnostics
+        ],
+        "complete": result.complete,
+    }
 
 
 def _request(value: object) -> JsonObject:

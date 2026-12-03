@@ -23,6 +23,8 @@ from portolan.catalog import (
     Item,
     Link,
     StacDocument,
+    TraversalDiagnostic,
+    TraversalResult,
     is_stac_metadata,
     open_document,
 )
@@ -52,6 +54,8 @@ __all__ = [
     "PutOperation",
     "RegistryCatalogEntry",
     "StacDocument",
+    "TraversalDiagnostic",
+    "TraversalResult",
     "ValidationError",
     "ValidationResult",
     "Validator",

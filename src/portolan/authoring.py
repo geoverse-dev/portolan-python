@@ -329,10 +329,9 @@ class WritePlanner:
             if PORTOLAN_SCHEMA_URI not in normalized_extensions:
                 normalized_extensions.append(PORTOLAN_SCHEMA_URI)
             entry.document["stac_extensions"] = normalized_extensions
-            links = _document_links(entry.document)
+            links = _unmanaged_links(entry, _document_links(entry.document), set(by_key))
             links.append(_link("self", PurePosixPath(entry.key).name))
-            if not _has_relation(links, "root"):
-                links.append(_link("root", _relative_href(entry.key, root.key)))
+            links.append(_link("root", _relative_href(entry.key, root.key)))
             if entry.parent_key is not None:
                 links.append(_link("parent", _relative_href(entry.key, entry.parent_key)))
                 parent = by_key[entry.parent_key]
@@ -422,6 +421,23 @@ def _preflight(graph: CatalogGraph) -> None:
             raise AuthoringError("MISSING_REQUIRED_METADATA", "document parent is not managed")
         if document_entry.relation not in {"child", "item"}:
             raise AuthoringError("INVALID_REQUEST", "relation must be child or item")
+    for document_entry in graph.documents:
+        if document_entry.key == "catalog.json":
+            if document_entry.parent_key is not None:
+                raise AuthoringError("INVALID_REQUEST", "root cannot have a parent")
+            continue
+        if document_entry.parent_key is None:
+            raise AuthoringError("INVALID_REQUEST", "managed document is disconnected")
+        seen = {document_entry.key}
+        parent_key = document_entry.parent_key
+        while parent_key != "catalog.json":
+            if parent_key in seen:
+                raise AuthoringError("INVALID_REQUEST", "document parent graph contains a cycle")
+            seen.add(parent_key)
+            parent = by_key[parent_key]
+            if parent.parent_key is None:
+                raise AuthoringError("INVALID_REQUEST", "managed document is disconnected")
+            parent_key = parent.parent_key
     for documentation_entry in graph.documentation:
         if documentation_entry.owner_key not in by_key:
             raise AuthoringError("MISSING_REQUIRED_METADATA", "documentation owner is not managed")
@@ -475,8 +491,23 @@ def _link(
     return link
 
 
-def _has_relation(links: list[JsonObject], relation: str) -> bool:
-    return any(link.get("rel") == relation for link in links)
+def _unmanaged_links(
+    entry: ManagedDocument, links: list[JsonObject], managed_keys: set[str]
+) -> list[JsonObject]:
+    structural = {"self", "root", "parent", "collection"}
+    retained: list[JsonObject] = []
+    owner_directory = posixpath.dirname(entry.key) or "."
+    for link in links:
+        relation = link.get("rel")
+        href = link.get("href")
+        if relation in structural:
+            continue
+        if relation in {"child", "item"} and isinstance(href, str):
+            target = posixpath.normpath(posixpath.join(owner_directory, href))
+            if target in managed_keys:
+                continue
+        retained.append(link)
+    return retained
 
 
 def _managed_link_title(entry: ManagedDocument) -> str | None:

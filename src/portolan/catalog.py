@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path, PureWindowsPath
 from typing import Any
-from urllib.parse import unquote, urljoin, urlparse
+from urllib.parse import unquote, urljoin, urlparse, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 
 JsonObject = dict[str, Any]
@@ -74,6 +74,29 @@ class Asset:
         if media_type == "application/vnd.pmtiles" or href_path.endswith(".pmtiles"):
             return AssetFormat.PMTILES
         return AssetFormat.UNKNOWN
+
+
+@dataclass(frozen=True)
+class TraversalDiagnostic:
+    """One linked-document failure omitted during tolerant traversal."""
+
+    code: str
+    reference: str
+    parent_reference: str
+    operation: str
+    message: str
+
+
+@dataclass(frozen=True)
+class TraversalResult:
+    """Partial traversal results plus deterministic diagnostics."""
+
+    entries: tuple[StacDocument, ...]
+    diagnostics: tuple[TraversalDiagnostic, ...]
+
+    @property
+    def complete(self) -> bool:
+        return not self.diagnostics
 
 
 class StacDocument:
@@ -152,9 +175,22 @@ class Catalog(StacDocument):
         """Yield child collections, including collections below child catalogs."""
         yield from _collections_from_catalog(self._data, self._href, set())
 
+    def collections_tolerant(self) -> TraversalResult:
+        """Return reachable collections and diagnostics for failed branches."""
+        entries: list[StacDocument] = []
+        diagnostics: list[TraversalDiagnostic] = []
+        _collections_tolerant(
+            self._data, self._href, set(), entries, diagnostics
+        )
+        return TraversalResult(tuple(entries), tuple(diagnostics))
+
     def item_links(self) -> Iterator[Link]:
         """Yield item links owned by this catalog subtree."""
         yield from _item_links_from_document(self._data, self._href, set())
+
+    def items_recursive_tolerant(self) -> TraversalResult:
+        """Return reachable items and diagnostics for failed branches."""
+        return _items_tolerant_result(self._data, self._href)
 
 
 class Collection(StacDocument):
@@ -182,6 +218,10 @@ class Collection(StacDocument):
         at child collections.
         """
         yield from _item_links_from_document(self._data, self._href, set())
+
+    def items_recursive_tolerant(self) -> TraversalResult:
+        """Return reachable items and diagnostics for failed branches."""
+        return _items_tolerant_result(self._data, self._href)
 
 
 class Item(StacDocument):
@@ -236,6 +276,31 @@ def _collections_from_catalog(
             yield from _collections_from_catalog(child, child_href, visited)
 
 
+def _collections_tolerant(
+    data: JsonObject,
+    href: str,
+    visited: set[str],
+    entries: list[StacDocument],
+    diagnostics: list[TraversalDiagnostic],
+) -> None:
+    if href in visited:
+        return
+    visited.add(href)
+    for link in _links(data, href):
+        if link.rel != "child":
+            continue
+        try:
+            child, child_href = _read_json_document(link.href)
+        except (OSError, TypeError, ValueError, json.JSONDecodeError) as error:
+            diagnostics.append(_traversal_diagnostic(error, link.href, href, "read_child"))
+            continue
+        child_type = child.get("type")
+        if child_type == "Collection":
+            entries.append(Collection(child, child_href))
+        elif child_type == "Catalog":
+            _collections_tolerant(child, child_href, visited, entries, diagnostics)
+
+
 def _item_links_from_document(data: JsonObject, href: str, visited: set[str]) -> Iterator[Link]:
     if href in visited:
         return
@@ -247,6 +312,69 @@ def _item_links_from_document(data: JsonObject, href: str, visited: set[str]) ->
             child, child_href = _read_json_document(link.href)
             if child.get("type") == "Catalog":
                 yield from _item_links_from_document(child, child_href, visited)
+
+
+def _items_tolerant_result(data: JsonObject, href: str) -> TraversalResult:
+    entries: list[StacDocument] = []
+    diagnostics: list[TraversalDiagnostic] = []
+    _items_tolerant(data, href, set(), entries, diagnostics)
+    return TraversalResult(tuple(entries), tuple(diagnostics))
+
+
+def _items_tolerant(
+    data: JsonObject,
+    href: str,
+    visited: set[str],
+    entries: list[StacDocument],
+    diagnostics: list[TraversalDiagnostic],
+) -> None:
+    if href in visited:
+        return
+    visited.add(href)
+    for link in _links(data, href):
+        if link.rel not in {"item", "child"}:
+            continue
+        operation = "read_item" if link.rel == "item" else "read_child"
+        try:
+            child, child_href = _read_json_document(link.href)
+        except (OSError, TypeError, ValueError, json.JSONDecodeError) as error:
+            diagnostics.append(_traversal_diagnostic(error, link.href, href, operation))
+            continue
+        child_type = child.get("type")
+        if link.rel == "item" and child_type == "Feature":
+            entries.append(Item(child, child_href))
+        elif link.rel == "child" and child_type == "Catalog":
+            _items_tolerant(child, child_href, visited, entries, diagnostics)
+
+
+def _traversal_diagnostic(
+    error: Exception, reference: str, parent_reference: str, operation: str
+) -> TraversalDiagnostic:
+    if isinstance(error, FileNotFoundError):
+        code = "NOT_FOUND"
+        message = "Linked document was not found"
+    elif isinstance(error, json.JSONDecodeError):
+        code = "INVALID_JSON"
+        message = "Linked document contains invalid JSON"
+    else:
+        code = "READ_ERROR"
+        message = "Linked document could not be read"
+    return TraversalDiagnostic(
+        code,
+        _safe_reference(reference),
+        _safe_reference(parent_reference),
+        operation,
+        message,
+    )
+
+
+def _safe_reference(reference: str) -> str:
+    parsed = urlsplit(reference)
+    hostname = parsed.hostname or ""
+    netloc = hostname
+    if parsed.port is not None:
+        netloc = f"{hostname}:{parsed.port}"
+    return urlunsplit((parsed.scheme, netloc, parsed.path, "", ""))
 
 
 def _links(data: JsonObject, document_href: str) -> Iterator[Link]:

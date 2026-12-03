@@ -9,9 +9,9 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
 
@@ -28,10 +28,10 @@ jobs:
         run: pytest -m integration --no-cov
 
       - name: Check out pinned conformance suite
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: geoverse-dev/portolan-conformance
-          ref: v0.4.0
+          ref: v0.7.0
           path: portolan-conformance
 
       - name: Install conformance suite
@@ -42,7 +42,7 @@ jobs:
 
       - name: Upload conformance report
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: conformance-reports
           path: |
@@ -50,3 +50,4 @@ jobs:
             resource-resolution-profile-report.json
             compatibility-profile-report.json
             write-profile-report.json
+            traversal-resilience-profile-report.json

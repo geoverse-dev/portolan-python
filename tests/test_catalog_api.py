@@ -379,6 +379,33 @@ def test_traversal_stops_at_catalog_cycles(tmp_path: Path) -> None:
     assert [link.original_href for link in catalog.item_links()] == ["item.json"]
 
 
+def test_tolerant_traversal_keeps_independent_results_and_diagnostics(tmp_path: Path) -> None:
+    _write_json(
+        tmp_path / "catalog.json",
+        {
+            "type": "Catalog",
+            "id": "root",
+            "links": [
+                {"rel": "child", "href": "a.json"},
+                {"rel": "child", "href": "missing.json"},
+                {"rel": "child", "href": "broken.json"},
+            ],
+        },
+    )
+    _write_json(tmp_path / "a.json", {"type": "Collection", "id": "a", "links": []})
+    (tmp_path / "broken.json").write_text("{", encoding="utf-8")
+
+    result = Catalog.open(tmp_path).collections_tolerant()
+
+    assert [entry.id for entry in result.entries] == ["a"]
+    assert [diagnostic.code for diagnostic in result.diagnostics] == [
+        "NOT_FOUND",
+        "INVALID_JSON",
+    ]
+    assert all(diagnostic.operation == "read_child" for diagnostic in result.diagnostics)
+    assert not result.complete
+
+
 def test_unknown_document_type_and_uri_scheme_are_rejected(tmp_path: Path) -> None:
     unknown = tmp_path / "unknown.json"
     _write_json(unknown, {"type": "Unknown", "id": "x"})
