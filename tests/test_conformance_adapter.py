@@ -64,6 +64,20 @@ def test_adapter_delegates_write_planning_to_sdk() -> None:
                         },
                     }
                 ],
+                "documentation": [
+                    {
+                        "owner_key": "catalog.json",
+                        "key": "README.md",
+                        "rel": "describedby",
+                        "content": "# Demo\n",
+                    },
+                    {
+                        "owner_key": "catalog.json",
+                        "key": "AGENTS.md",
+                        "rel": "agents",
+                        "content": "# Agents\n",
+                    },
+                ],
             },
         }
     )
@@ -72,15 +86,17 @@ def test_adapter_delegates_write_planning_to_sdk() -> None:
     assert response["result"]["profile_version"] == "1.1"
     assert response["result"]["spec_version"] == "0.3.0"
     assert [operation["key"] for operation in response["result"]["operations"]] == [
-        "catalog.json"
+        "AGENTS.md",
+        "README.md",
+        "catalog.json",
     ]
 
 
-def test_adapter_negotiates_write_profile_v1_2() -> None:
+def test_adapter_negotiates_write_profile_v1_3() -> None:
     response = _invoke(
         {
             "protocol_version": "1",
-            "profile_version": "1.2",
+            "profile_version": "1.3",
             "operation": "plan_write",
             "input": {
                 "spec_version": "0.3.0",
@@ -96,12 +112,26 @@ def test_adapter_negotiates_write_profile_v1_2() -> None:
                         },
                     }
                 ],
+                "documentation": [
+                    {
+                        "owner_key": "catalog.json",
+                        "key": "README.md",
+                        "rel": "describedby",
+                        "content": "# Demo\n",
+                    },
+                    {
+                        "owner_key": "catalog.json",
+                        "key": "AGENTS.md",
+                        "rel": "agents",
+                        "content": "# Agents\n",
+                    },
+                ],
             },
         }
     )
 
     assert response["status"] == "ok"
-    assert response["result"]["profile_version"] == "1.2"
+    assert response["result"]["profile_version"] == "1.3"
 
 
 def test_adapter_distinguishes_direct_and_recursive_items(tmp_path: Path) -> None:

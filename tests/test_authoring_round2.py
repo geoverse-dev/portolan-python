@@ -9,10 +9,27 @@ from portolan import (
     CatalogBuilder,
     CatalogEditor,
     CatalogGraph,
+    CoreConfig,
     DocumentationEntry,
     ManagedDocument,
     WritePlanner,
 )
+
+
+def _complete(graph: CatalogGraph) -> CatalogGraph:
+    entries = list(graph.documentation)
+    for owner in graph.documents:
+        if owner.document.get("type") not in {"Catalog", "Collection"}:
+            continue
+        directory = owner.key.rpartition("/")[0]
+        prefix = f"{directory}/" if directory else ""
+        entries.extend(
+            (
+                DocumentationEntry(owner.key, f"{prefix}README.md", "describedby", "# Docs\n"),
+                DocumentationEntry(owner.key, f"{prefix}AGENTS.md", "agents", "# Agents\n"),
+            )
+        )
+    return CatalogGraph(graph.spec_version, graph.documents, tuple(entries))
 
 
 def _root() -> CatalogGraph:
@@ -73,29 +90,39 @@ def test_editor_adds_and_removes_documents_and_assets() -> None:
 
 
 def test_delta_deletes_only_explicit_prior_managed_metadata() -> None:
-    plan = WritePlanner().plan(
-        _root(), prior_managed_keys=("catalog.json", "old/collection.json")
+    plan = WritePlanner(CoreConfig(default_backend="native")).plan(
+        _complete(_root()), prior_managed_keys=("catalog.json", "old/collection.json")
     )
 
     assert [(operation.kind, operation.key) for operation in plan.operations] == [
+        ("put", "AGENTS.md"),
+        ("put", "README.md"),
         ("put", "catalog.json"),
         ("delete", "old/collection.json"),
     ]
 
 
 def test_unmanaged_files_are_never_inferred_as_deletions() -> None:
-    plan = WritePlanner().plan(_root(), prior_managed_keys=("catalog.json",))
+    plan = WritePlanner(CoreConfig(default_backend="native")).plan(
+        _complete(_root()), prior_managed_keys=("catalog.json",)
+    )
 
     assert all(operation.key != "notes.txt" for operation in plan.operations)
 
 
 def test_export_prefix_changes_keys_but_not_relative_links() -> None:
     graph = CatalogEditor(_root()).add_document(_collection()).build()
-    plan = WritePlanner().plan(graph, key_prefix="exports/v2")
+    plan = WritePlanner(CoreConfig(default_backend="native")).plan(
+        _complete(graph), key_prefix="exports/v2"
+    )
     operations = {operation.key: operation for operation in plan.operations}
 
     assert set(operations) == {
+        "exports/v2/AGENTS.md",
+        "exports/v2/README.md",
         "exports/v2/catalog.json",
+        "exports/v2/roads/AGENTS.md",
+        "exports/v2/roads/README.md",
         "exports/v2/roads/collection.json",
     }
     root = json.loads(operations["exports/v2/catalog.json"].content)
@@ -107,7 +134,10 @@ def test_export_prefix_changes_keys_but_not_relative_links() -> None:
 def test_repeated_planning_is_stable_and_side_effect_free() -> None:
     graph = CatalogEditor(_root()).add_document(_collection()).build()
 
-    assert WritePlanner().plan(graph) == WritePlanner().plan(graph)
+    graph = _complete(graph)
+    assert WritePlanner(CoreConfig(default_backend="native")).plan(graph) == WritePlanner(
+        CoreConfig(default_backend="native")
+    ).plan(graph)
 
 
 def test_editor_adds_replaces_and_removes_documentation_copy_on_write() -> None:
@@ -152,7 +182,12 @@ def test_item_link_uses_geojson_media_type_and_explicit_title() -> None:
     )
     graph = CatalogEditor(_root()).add_document(_collection()).add_document(item).build()
 
-    operations = {operation.key: operation for operation in WritePlanner().plan(graph).operations}
+    operations = {
+        operation.key: operation
+        for operation in WritePlanner(CoreConfig(default_backend="native"))
+        .plan(_complete(graph))
+        .operations
+    }
     collection = json.loads(operations["roads/collection.json"].content)
     link = next(link for link in collection["links"] if link["rel"] == "item")
 

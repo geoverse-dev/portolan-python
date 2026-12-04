@@ -57,7 +57,7 @@ if report.errors:
 | SDK Read Profile v1 | Supported | Read and navigate STAC metadata consistently. |
 | Resource Resolution Profile v1 | Supported | Resolve local HTTP resources and stable transport errors. |
 | Compatibility Profile v1 | Supported | Preserve read behavior for Portolan 0.2.0 and 0.3.0. |
-| SDK Write Profile v1.1 | Supported | Author and edit graphs, documentation, and deterministic PUT/DELETE plans. |
+| SDK Write Profile v1.3 | Supported | Author and edit graphs, require publication sidecars, and create deterministic PUT/DELETE plans. |
 | Metadata Validation Profile v1 | Not implemented | Test embedded SDK metadata validation. |
 
 Python users can call Rashid directly, so `portolan-python` does not duplicate its normative rules.

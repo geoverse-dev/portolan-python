@@ -18,7 +18,7 @@ body:
     id: conformance
     attributes:
       label: Conformance version or commit
-      placeholder: v0.7.0
+      placeholder: v0.8.0
     validations:
       required: true
   - type: textarea

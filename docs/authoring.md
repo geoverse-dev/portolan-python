@@ -42,5 +42,51 @@ Use `rashid` after materialization to validate the complete catalog and its asse
 
 Storage sinks and automatic storage reconciliation remain outside the SDK.
 
+## Select a core backend
+
+Python 3.11 and newer use Portolan Core 0.10.0 for writing by default.
+Python 3.10 uses Portolan Python Core because upstream does not support that runtime.
+Reading and every uncovered capability remain native on all Python versions.
+
+Select Portolan Core 0.10.0 for one planner instance:
+
+```python
+from portolan import CoreConfig, WritePlanner
+
+planner = WritePlanner(CoreConfig(default_backend="upstream"))
+plan = planner.plan(graph)
+print(planner.last_diagnostic)
+```
+
+Select it for one operation without changing the instance default:
+
+```python
+planner = WritePlanner()
+plan = planner.plan(graph, backend="upstream")
+```
+
+Use a capability override for a mixed configuration:
+
+```python
+from portolan import CoreCapability, CoreConfig, WritePlanner
+
+config = CoreConfig(
+    default_backend="native",
+    overrides={CoreCapability.WRITER_PLAN: "upstream"},
+)
+planner = WritePlanner(config)
+```
+
+Every writer requires `README.md` and `AGENTS.md` for each catalog and collection.
+This implements the deterministic SDK portion of Portolan 0.3.0 publication requirements.
+The SDK raises an authoring error before routing when the graph is incomplete.
+It never retries that write through the native backend.
+
+Set `on_unavailable="native"` only when a missing or mismatched optional package may use native.
+This policy applies before writer execution.
+It does not catch invalid input or runtime failures.
+
+See the [core compatibility matrix](CORE_COMPATIBILITY_MATRIX.md) for coverage and limits.
+
 The [custom sink example](../examples/custom_sink.py) applies a plan through
 application-owned `put` and `delete` methods. The example uses memory and adds no dependency.

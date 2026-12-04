@@ -41,10 +41,9 @@ jobs:
 
       - name: Run SDK checks
         run: |
-          pytest -m "not integration"
-          pytest -m integration --no-cov
-          mypy src tests
-          ruff check .
+          make check
+          make check-native
+          make check-upstream
 
       - name: Run conformance profiles
         run: make check-conformance-all

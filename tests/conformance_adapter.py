@@ -16,6 +16,7 @@ from portolan import (
     CatalogEditor,
     CatalogGraph,
     Collection,
+    CoreExecutionError,
     DocumentationEntry,
     ManagedDocument,
     StacDocument,
@@ -171,7 +172,7 @@ def _request(value: object) -> JsonObject:
         raise ValueError("UNSUPPORTED_OPERATION")
     if operation in {"plan_write", "edit_plan", "roundtrip"}:
         profile_version = value.get("profile_version", "1.1")
-        if profile_version not in {"1.1", "1.2"}:
+        if profile_version not in {"1.1", "1.2", "1.3"}:
             raise ValueError("INVALID_REQUEST")
         input_value = value.get("input")
         if not isinstance(input_value, dict) or "uri" in value:
@@ -318,6 +319,8 @@ def _roundtrip(plan: Any, profile_version: str) -> JsonObject:
 def _error_code(error: Exception) -> str:
     if isinstance(error, AuthoringError):
         return error.code
+    if isinstance(error, CoreExecutionError):
+        return "WRITE_ERROR"
     message = str(error)
     if message in {"INVALID_REQUEST", "UNSUPPORTED_PROTOCOL", "UNSUPPORTED_OPERATION"}:
         return message

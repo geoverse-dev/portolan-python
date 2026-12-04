@@ -5,8 +5,32 @@ from pathlib import Path
 
 import pytest
 
-from portolan import Catalog
-from portolan.authoring import AuthoringError, CatalogBuilder, CatalogGraph, WritePlanner
+from portolan import Catalog, CoreConfig
+from portolan.authoring import (
+    AuthoringError,
+    CatalogBuilder,
+    CatalogGraph,
+    DocumentationEntry,
+    WritePlanner,
+)
+
+
+def _complete(graph: CatalogGraph) -> CatalogGraph:
+    entries = list(graph.documentation)
+    existing = {entry.key for entry in entries}
+    for owner in graph.documents:
+        if owner.document.get("type") not in {"Catalog", "Collection"}:
+            continue
+        directory = owner.key.rpartition("/")[0]
+        prefix = f"{directory}/" if directory else ""
+        for entry in (
+            DocumentationEntry(owner.key, f"{prefix}README.md", "describedby", "# Docs\n"),
+            DocumentationEntry(owner.key, f"{prefix}AGENTS.md", "agents", "# Agents\n"),
+        ):
+            if entry.key not in existing:
+                entries.append(entry)
+                existing.add(entry.key)
+    return CatalogGraph(graph.spec_version, graph.documents, tuple(entries))
 
 
 def _collection() -> dict[str, object]:
@@ -39,13 +63,22 @@ def test_builder_creates_an_in_memory_graph_and_plan_without_io(tmp_path: Path) 
         .build()
     )
 
-    plan = WritePlanner().plan(graph)
+    plan = WritePlanner(CoreConfig(default_backend="native")).plan(_complete(graph))
 
-    assert [operation.key for operation in plan.operations] == ["catalog.json"]
-    assert json.loads(plan.operations[0].content) == {
+    assert [operation.key for operation in plan.operations] == [
+        "AGENTS.md",
+        "README.md",
+        "catalog.json",
+    ]
+    catalog_operation = next(
+        operation for operation in plan.operations if operation.key == "catalog.json"
+    )
+    assert json.loads(catalog_operation.content) == {
         "description": "An in-memory catalog.",
         "id": "demo",
         "links": [
+            {"href": "AGENTS.md", "rel": "agents", "type": "text/markdown"},
+            {"href": "README.md", "rel": "describedby", "type": "text/markdown"},
             {"href": "catalog.json", "rel": "root", "type": "application/json"},
             {"href": "catalog.json", "rel": "self", "type": "application/json"},
         ],
@@ -84,18 +117,27 @@ def test_graph_import_preserves_unknown_fields_and_builds_structural_links() -> 
         }
     )
 
-    operations = {operation.key: operation for operation in WritePlanner().plan(graph).operations}
+    operations = {
+        operation.key: operation
+        for operation in WritePlanner(CoreConfig(default_backend="native"))
+        .plan(_complete(graph))
+        .operations
+    }
     root = json.loads(operations["catalog.json"].content)
     collection = json.loads(operations["vectors/roads/collection.json"].content)
 
     assert root["x-vendor"] == {"enabled": True, "values": [1, None, "á"]}
     assert {link["rel"]: link["href"] for link in root["links"]} == {
         "child": "vectors/roads/collection.json",
+        "agents": "AGENTS.md",
+        "describedby": "README.md",
         "root": "catalog.json",
         "self": "catalog.json",
     }
     assert next(link for link in root["links"] if link["rel"] == "child")["title"] == "Roads"
     assert {link["rel"]: link["href"] for link in collection["links"]} == {
+        "agents": "AGENTS.md",
+        "describedby": "README.md",
         "parent": "../../catalog.json",
         "root": "../../catalog.json",
         "self": "collection.json",
@@ -134,7 +176,9 @@ def test_plan_can_be_materialized_by_a_caller_and_reopened(tmp_path: Path) -> No
         }
     )
 
-    for operation in WritePlanner().plan(graph).operations:
+    for operation in WritePlanner(CoreConfig(default_backend="native")).plan(
+        _complete(graph)
+    ).operations:
         target = tmp_path / operation.key
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(operation.content)
@@ -191,6 +235,6 @@ def test_plan_can_be_materialized_by_a_caller_and_reopened(tmp_path: Path) -> No
 )
 def test_preflight_errors_are_stable(definition: dict[str, object], code: str) -> None:
     with pytest.raises(AuthoringError) as raised:
-        WritePlanner().plan(CatalogGraph.from_dict(definition))
+        WritePlanner(CoreConfig(default_backend="native")).plan(CatalogGraph.from_dict(definition))
 
     assert raised.value.code == code

@@ -22,6 +22,14 @@ make check
 `make check` runs lint, type checking, and the test suite. The test command also
 enforces the configured coverage floor.
 
+`make check-native` creates an isolated Python 3.10 environment without Portolan Core.
+It runs the complete SDK suite through the automatic native route. The main
+`make check` target enforces the shared 85 percent coverage gate because the
+Python 3.10 environment cannot execute the upstream adapter.
+
+`make check-upstream` uses Python 3.12 and the exact conditional dependency.
+It runs routing, differential, and real delegation tests.
+
 ## Build
 
 ```bash

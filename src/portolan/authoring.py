@@ -4,10 +4,15 @@ from __future__ import annotations
 
 import json
 import posixpath
+import re
 from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Any
+
+from portolan._backends.config import CoreConfig
+from portolan._backends.native import NativeWriterBackend
+from portolan._backends.router import CoreDiagnostic, CoreRouter
 
 JsonObject = dict[str, Any]
 PORTOLAN_SCHEMA_URI = "https://schemas.portolan-sdi.org/portolan/v0.3.0/schema.json"
@@ -292,7 +297,20 @@ class WritePlan:
 
 
 class WritePlanner:
-    """Create deterministic PUT-only plans for Portolan 0.3.0 metadata."""
+    """Create storage-independent plans with the selected core backend.
+
+    Calls without configuration use runtime-aware automatic routing.
+    The permanent native implementation remains explicitly selectable.
+    """
+
+    def __init__(self, config: CoreConfig | None = None) -> None:
+        self._config = config or CoreConfig()
+        self._last_diagnostic: CoreDiagnostic | None = None
+
+    @property
+    def last_diagnostic(self) -> CoreDiagnostic | None:
+        """Describe the most recent backend resolution for this planner."""
+        return self._last_diagnostic
 
     def plan(
         self,
@@ -300,7 +318,32 @@ class WritePlanner:
         *,
         prior_managed_keys: tuple[str, ...] = (),
         key_prefix: str = "",
+        backend: str | None = None,
     ) -> WritePlan:
+        _preflight_publication(graph)
+        from portolan._backends.upstream import UpstreamWriterBackend
+
+        router = CoreRouter(
+            self._config,
+            NativeWriterBackend(_plan_native),
+            UpstreamWriterBackend,
+        )
+        selected, diagnostic = router.writer(backend)
+        self._last_diagnostic = diagnostic
+        return selected.plan(
+            graph,
+            prior_managed_keys=prior_managed_keys,
+            key_prefix=key_prefix,
+        )
+
+
+def _plan_native(
+    graph: CatalogGraph,
+    prior_managed_keys: tuple[str, ...],
+    key_prefix: str,
+) -> WritePlan:
+    """Run the original Portolan Python Core planner without routing."""
+    def build_plan() -> WritePlan:
         _preflight(graph)
         if key_prefix and not _safe_output_key(key_prefix):
             raise AuthoringError(
@@ -391,6 +434,8 @@ class WritePlanner:
         )
         return WritePlan(graph.spec_version, tuple(sorted(operations, key=lambda item: item.key)))
 
+    return build_plan()
+
 
 def serialize_document(document: JsonObject) -> bytes:
     """Serialize one document deterministically as UTF-8 JSON."""
@@ -441,6 +486,45 @@ def _preflight(graph: CatalogGraph) -> None:
     for documentation_entry in graph.documentation:
         if documentation_entry.owner_key not in by_key:
             raise AuthoringError("MISSING_REQUIRED_METADATA", "documentation owner is not managed")
+
+
+def _preflight_publication(graph: CatalogGraph) -> None:
+    """Require the deterministic documentation surface of Portolan 0.3.0."""
+    _preflight(graph)
+    by_owner: dict[str, dict[str, DocumentationEntry]] = {}
+    for entry in graph.documentation:
+        by_owner.setdefault(entry.owner_key, {})[entry.key] = entry
+    for owner in graph.documents:
+        if owner.document.get("type") not in {"Catalog", "Collection"}:
+            continue
+        directory = posixpath.dirname(owner.key)
+        prefix = f"{directory}/" if directory else ""
+        expected = {
+            f"{prefix}README.md": ("describedby", "README.md"),
+            f"{prefix}AGENTS.md": ("agents", "AGENTS.md"),
+        }
+        owned = by_owner.get(owner.key, {})
+        for key, (relation, name) in expected.items():
+            required_entry = owned.get(key)
+            if required_entry is None:
+                raise AuthoringError(
+                    "MISSING_REQUIRED_METADATA",
+                    f"{name} is required beside {owner.key}",
+                )
+            if (
+                required_entry.relation != relation
+                or required_entry.media_type != "text/markdown"
+            ):
+                raise AuthoringError(
+                    "MISSING_REQUIRED_METADATA",
+                    f"{name} requires rel {relation!r} and type 'text/markdown'",
+                )
+        readme = owned[f"{prefix}README.md"].content
+        if not readme.strip() or re.search(r"(?m)^#{1,6}\s+\S", readme) is None:
+            raise AuthoringError(
+                "MISSING_REQUIRED_METADATA",
+                "README.md must be nonempty and contain a Markdown title",
+            )
 
 
 def _require_metadata(document: JsonObject) -> None:

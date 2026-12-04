@@ -4,6 +4,10 @@ A lightweight Python implementation of the Portolan specification.
 
 `portolan-python` provides catalog reading, in-memory authoring, validation, and conformance APIs for Python applications.
 
+Portolan Core 0.10.0 provides writing by default on Python 3.11 and newer.
+The permanent Portolan Python Core backend provides reading and all uncovered capabilities.
+Python 3.10 uses the native backend for every capability.
+
 The authoring API creates Portolan 0.3.0 metadata and storage-independent write plans.
 Applications remain responsible for materializing those plans.
 
@@ -135,6 +139,10 @@ Portolan should be opinionated about **what constitutes a conformant Portolan ca
          portolan-cli    integrations    other apps
 ```
 
+The public SDK models sit above an internal capability router.
+The router selects Portolan Core for writing on Python 3.11 and newer.
+It selects the native writer on Python 3.10 and supports explicit per-operation overrides.
+
 ## Relationship with `portolan-cli`
 
 `portolan-cli` should consume this library rather than implement Portolan domain logic itself.
@@ -191,8 +199,8 @@ The Portolan specification remains the source of truth.
 The authoring API creates and edits graphs without storage access.
 Deletion planning requires an explicit snapshot of previously managed metadata keys.
 Storage materialization remains application-owned.
-Write Profile v1.1 also covers complete structural links and copy-on-write
-documentation changes.
+Write Profile v1.3 also covers complete structural links, required publication
+sidecars, and copy-on-write documentation changes.
 
 ## Local documentation
 
@@ -202,6 +210,8 @@ documentation changes.
 - [Development](docs/development.md) lists setup, test, and build commands.
 - [Distribution](docs/distribution.md) explains releases, `pip`, and PyPI publishing.
 - [Conformance](docs/conformance.md) explains SDK conformance and catalog validation.
+- [Core compatibility](docs/CORE_COMPATIBILITY_MATRIX.md) records native and upstream coverage.
+- [Core integration status](docs/CORE_MIGRATION_STATUS.md) records decisions and verification.
 
 ## Conformance checks
 
@@ -213,7 +223,7 @@ make check-conformance
 ```
 
 The target writes reports for read, resource resolution, compatibility, and write profiles.
-Use `make check-conformance-write` to run only Write Profile v1.1.
+Use `make check-conformance-write` to run only Write Profile v1.3.
 It does not validate full catalog conformance.
 
 See [Conformance](docs/conformance.md) for the supported profile and Rashid integration.

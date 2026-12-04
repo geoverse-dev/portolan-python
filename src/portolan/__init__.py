@@ -2,6 +2,16 @@
 
 from __future__ import annotations
 
+from portolan._backends.capabilities import CoreCapability
+from portolan._backends.config import CoreConfig
+from portolan._backends.errors import (
+    CoreBackendError,
+    CoreConfigurationError,
+    CoreExecutionError,
+    CoreUnavailableError,
+    CoreUnsupportedError,
+)
+from portolan._backends.router import CoreDiagnostic
 from portolan.authoring import (
     AuthoringError,
     CatalogBuilder,
@@ -45,6 +55,14 @@ __all__ = [
     "CatalogEditor",
     "CatalogGraph",
     "Collection",
+    "CoreBackendError",
+    "CoreCapability",
+    "CoreConfig",
+    "CoreConfigurationError",
+    "CoreDiagnostic",
+    "CoreExecutionError",
+    "CoreUnavailableError",
+    "CoreUnsupportedError",
     "DEFAULT_REGISTRY_URL",
     "DeleteOperation",
     "DocumentationEntry",

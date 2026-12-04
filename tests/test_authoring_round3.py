@@ -9,9 +9,27 @@ from portolan import (
     CatalogBuilder,
     CatalogEditor,
     CatalogGraph,
+    CoreConfig,
+    DocumentationEntry,
     ManagedDocument,
     WritePlanner,
 )
+
+
+def _complete(graph: CatalogGraph) -> CatalogGraph:
+    entries = list(graph.documentation)
+    for owner in graph.documents:
+        if owner.document.get("type") not in {"Catalog", "Collection"}:
+            continue
+        directory = owner.key.rpartition("/")[0]
+        prefix = f"{directory}/" if directory else ""
+        entries.extend(
+            (
+                DocumentationEntry(owner.key, f"{prefix}README.md", "describedby", "# Docs\n"),
+                DocumentationEntry(owner.key, f"{prefix}AGENTS.md", "agents", "# Agents\n"),
+            )
+        )
+    return CatalogGraph(graph.spec_version, graph.documents, tuple(entries))
 
 
 def _root(extra: dict[str, object] | None = None) -> CatalogGraph:
@@ -37,7 +55,15 @@ def test_unicode_null_numbers_and_unknown_nested_fields_survive_planning() -> No
         }
     )
 
-    document = json.loads(WritePlanner().plan(graph).operations[0].content)
+    document = json.loads(
+        next(
+            operation.content
+            for operation in WritePlanner(CoreConfig(default_backend="native"))
+            .plan(_complete(graph))
+            .operations
+            if operation.key == "catalog.json"
+        )
+    )
 
     assert document["x-vendor"] == graph.documents[0].document["x-vendor"]
 
@@ -49,7 +75,15 @@ def test_duplicate_authored_links_are_normalized_without_mutating_source() -> No
     ]
     graph = _root({"links": links})
 
-    document = json.loads(WritePlanner().plan(graph).operations[0].content)
+    document = json.loads(
+        next(
+            operation.content
+            for operation in WritePlanner(CoreConfig(default_backend="native"))
+            .plan(_complete(graph))
+            .operations
+            if operation.key == "catalog.json"
+        )
+    )
 
     assert sum(link["rel"] == "describedby" for link in document["links"]) == 1
     assert graph.documents[0].document["links"] == links
@@ -82,11 +116,12 @@ def test_repeated_planning_of_large_tree_is_deterministic() -> None:
         )
     graph = editor.build()
 
-    first = WritePlanner().plan(graph)
-    second = WritePlanner().plan(graph)
+    graph = _complete(graph)
+    first = WritePlanner(CoreConfig(default_backend="native")).plan(graph)
+    second = WritePlanner(CoreConfig(default_backend="native")).plan(graph)
 
     assert first == second
-    assert len(first.operations) == 101
+    assert len(first.operations) == 303
 
 
 def test_serialization_failure_keeps_original_graph_unchanged() -> None:
@@ -95,7 +130,7 @@ def test_serialization_failure_keeps_original_graph_unchanged() -> None:
     original_value = graph.documents[0].document["x-unsupported"]
 
     with pytest.raises(AuthoringError, match="serialize") as raised:
-        WritePlanner().plan(graph)
+        WritePlanner(CoreConfig(default_backend="native")).plan(_complete(graph))
 
     assert raised.value.code == "WRITE_ERROR"
     assert graph.documents[0].document["x-unsupported"] is original_value
@@ -105,7 +140,7 @@ def test_mixed_profile_version_is_rejected_explicitly() -> None:
     graph = CatalogBuilder(id="old", spec_version="0.2.0").title("Old").description("Old").build()
 
     with pytest.raises(AuthoringError) as raised:
-        WritePlanner().plan(graph)
+        WritePlanner(CoreConfig(default_backend="native")).plan(_complete(graph))
 
     assert raised.value.code == "UNSUPPORTED_SPEC_VERSION"
 
@@ -139,10 +174,20 @@ def test_planner_replaces_structural_links_and_preserves_opaque_links() -> None:
         }
     )
 
-    document = json.loads(WritePlanner().plan(graph).operations[0].content)
+    document = json.loads(
+        next(
+            operation.content
+            for operation in WritePlanner(CoreConfig(default_backend="native"))
+            .plan(_complete(graph))
+            .operations
+            if operation.key == "catalog.json"
+        )
+    )
 
     assert document["links"] == [
+        {"href": "AGENTS.md", "rel": "agents", "type": "text/markdown"},
         {"href": "https://example.test/catalog.json", "rel": "alternate", "x": True},
+        {"href": "README.md", "rel": "describedby", "type": "text/markdown"},
         {"href": "catalog.json", "rel": "root", "type": "application/json"},
         {"href": "catalog.json", "rel": "self", "type": "application/json"},
     ]

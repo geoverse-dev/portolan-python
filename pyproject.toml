@@ -8,9 +8,14 @@ license = { text = "Apache-2.0" }
 authors = [
   { name = "Portolan contributors" },
 ]
-dependencies = []
+dependencies = [
+  "portolan-core==0.10.0 ; python_full_version >= '3.11'",
+]
 
 [project.optional-dependencies]
+upstream = [
+  "portolan-core==0.10.0 ; python_full_version >= '3.11'",
+]
 dev = [
   "mypy>=1.18.0",
   "numpy<2.3 ; python_full_version >= '3.11'",
@@ -49,7 +54,7 @@ strict = true
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["numpy", "numpy.*", "rashid", "rashid.*"]
+module = ["numpy", "numpy.*", "portolan_core", "portolan_core.*", "rashid", "rashid.*"]
 follow_imports = "skip"
 
 [tool.hatch.build.targets.wheel]

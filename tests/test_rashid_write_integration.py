@@ -117,6 +117,10 @@ def test_written_catalog_passes_rashid_and_can_be_reopened(tmp_path: Path) -> No
     assert catalog.id == "sdk-rashid-integration"
     assert [collection.id for collection in catalog.collections()] == ["roads"]
     assert report.errors == []
+    assert not any(
+        finding.rule_id.startswith("PTL-FIL-")
+        for finding in (*report.errors, *report.warnings)
+    )
     assert {"metadata", "structural", "extensions", "schema"}.issubset(report.passes)
 
 

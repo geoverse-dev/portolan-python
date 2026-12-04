@@ -28,6 +28,17 @@ def _write_json(path: Path, data: dict[str, Any]) -> None:
     path.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 
+def test_reader_opens_an_incomplete_catalog_without_publication_sidecars(tmp_path: Path) -> None:
+    _write_json(
+        tmp_path / "catalog.json",
+        {"type": "Catalog", "stac_version": "1.1.0", "id": "incomplete", "links": []},
+    )
+
+    catalog = Catalog.open(tmp_path)
+
+    assert catalog.id == "incomplete"
+
+
 def test_open_catalog_traverses_collections_items_and_assets(tmp_path: Path) -> None:
     _write_json(
         tmp_path / "catalog.json",
