@@ -12,7 +12,7 @@ The upstream coverage remains intentionally narrow.
 | 2. Writer pilot | Complete | Real call to `portolan_core.writer.plan_catalog` and SDK plan translation |
 | 3. Coverage review | Complete for 0.10.0 | Other public SDK capabilities have no verified upstream API |
 | 4. Verification | Complete for applicable coverage | Native full profiles and focused upstream and hybrid tests |
-| 5. Release readiness | Complete without publication | Documentation, conditional dependency, CI matrix, and clean builds |
+| 5. Release readiness | Complete for 1.0.0rc6 | Documentation, conditional dependency, CI matrix, and clean builds |
 
 ## Architectural decisions
 
@@ -71,7 +71,7 @@ Build both package variants:
 make build
 ```
 
-The implementation does not publish, tag, or push a release.
+The release process publishes this implementation as Portolan Python 1.0.0rc6.
 
 ## Recorded results
 

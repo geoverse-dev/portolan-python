@@ -826,7 +826,7 @@ wheels = [
 
 [[package]]
 name = "portolan-python"
-version = "1.0.0rc5"
+version = "1.0.0rc6"
 source = { editable = "." }
 dependencies = [
     { name = "portolan-core", marker = "python_full_version >= '3.11'" },
