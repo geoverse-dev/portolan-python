@@ -1,10 +1,12 @@
 # Conformance
 
-`portolan-python` implements four behavioral profiles from `portolan-conformance` `v0.4.0`.
+`portolan-python` implements five behavioral profiles from `portolan-conformance` `v0.8.0`.
 The read profile checks metadata access and navigation.
 The resource resolution profile checks deterministic HTTP and URI behavior.
 The compatibility profile checks Portolan 0.2.0 and 0.3.0 reads.
-The write profile checks in-memory authoring and storage-independent planning.
+The write profile checks in-memory authoring, required publication sidecars, and
+storage-independent planning.
+The traversal resilience profile checks strict and tolerant recursive traversal.
 
 The development read profile distinguishes direct item links from recursive collection items.
 It also checks HTTP redirects and strict preservation of JSON scalar types.
@@ -16,7 +18,7 @@ make check-conformance
 ```
 
 The command downloads the pinned `portolan-conformance` release.
-It runs all four profiles and writes one JSON report for each profile.
+It runs all five profiles and writes one JSON report for each profile.
 
 Run only the write profile against a local Conformance checkout:
 
