@@ -5,17 +5,17 @@ contents of geospatial assets.
 
 ## Install a released wheel
 
-Install the current release candidate from PyPI:
+Install the stable release from PyPI:
 
 ```bash
-python -m pip install portolan-python==1.0.0rc6
+python -m pip install portolan-python==1.0.0
 ```
 
 You can also install its source from the matching tag:
 
 ```bash
 python -m pip install \
-  "portolan-python @ git+https://github.com/geoverse-dev/portolan-python.git@v1.0.0rc6"
+  "portolan-python @ git+https://github.com/geoverse-dev/portolan-python.git@v1.0.0"
 ```
 
 ## List collections and assets

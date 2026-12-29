@@ -68,7 +68,11 @@ jobs:
           if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
             gh release upload "${RELEASE_TAG}" dist/* --clobber
           else
-            gh release create "${RELEASE_TAG}" dist/* --generate-notes --prerelease
+            release_flags=(--verify-tag)
+            if [[ "${RELEASE_TAG}" == *rc* ]]; then
+              release_flags+=(--prerelease)
+            fi
+            gh release create "${RELEASE_TAG}" dist/* --generate-notes "${release_flags[@]}"
           fi
 
   publish-pypi:
